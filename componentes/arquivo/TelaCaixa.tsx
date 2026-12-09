@@ -33,12 +33,13 @@ export function TelaCaixa({ id }: { id: string }){
 
   return (
     <section className="aq-pilha" aria-labelledby="aq-titulo-cx">
-      <a className="aq-voltar" href="#prateleiras"><Icone n="volta" t={16} />Prateleiras</a>
+      <a className="aq-voltar" href={'#prateleiras/' + c.id}><Icone n="volta" t={16} />Prateleiras</a>
       <div className="aq-cab-caixa">
         <div className="aq-frente-caixa">
           <div className={'aq-caixa-desenho' + (c.secretaria ? ' aq-sec' : '')} aria-hidden="true"><div className="aq-jan"><small>{c.secretaria ? 'SECRETARIA' : 'CAIXA'}</small>{c.nome}</div><span className="aq-furo" /></div>
           <div className="aq-pilha" style={{ gap: 6 }}>
             <span className="aq-sobrelinha">{c.secretaria ? 'Estante da Outra Secretaria' : l ? 'Prateleira ' + l[0] + ' · Fileira ' + l[1] : 'Sem prateleira anotada'}</span>
+            {(l || c.secretaria) && <a className="aq-link aq-ver-estante" id="aq-ver-estante" href={'#prateleiras/' + c.id}><Icone n="estante" t={14} />Ver na estante</a>}
             <h1 id="aq-titulo-cx">{c.secretaria ? (c.nome === 'Não informada' ? 'Secretaria não informada' : c.nome) : 'Caixa ' + c.nome}</h1>
             <p className="aq-sub">{c.secretaria
               ? ps.length + ' processos emprestados' + (c.nome === 'Não informada' ? ' sem secretaria anotada na planilha. Selecione e use “Trocar de secretaria” para separar.' : ' a esta secretaria.') + ' Cada um volta para a caixa de onde veio.'
