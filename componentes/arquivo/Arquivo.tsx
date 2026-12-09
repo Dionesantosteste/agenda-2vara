@@ -34,6 +34,8 @@ type Tela = typeof TELAS[number][0] | 'caixa';
 function lerRota(): { tela: Tela; caixa: string } {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('cx-')) return { tela: 'caixa', caixa: h.slice(3) };
+  // #prateleiras/<id da caixa>: abre as prateleiras com essa caixa em destaque
+  if (h.startsWith('prateleiras/')) return { tela: 'prateleiras', caixa: h.slice(12) };
   return { tela: (TELAS.some(t => t[0] === h) ? h : 'buscar') as Tela, caixa: '' };
 }
 
@@ -106,7 +108,7 @@ export function Arquivo(){
   else conteudo = (
     <>
       {rota.tela === 'buscar' && <Buscar />}
-      {rota.tela === 'prateleiras' && <Prateleiras />}
+      {rota.tela === 'prateleiras' && <Prateleiras key={rota.caixa} foco={rota.caixa} />}
       {rota.tela === 'caixa' && <TelaCaixa id={rota.caixa} />}
       {rota.tela === 'cadastrar' && <Cadastrar />}
       {rota.tela === 'conferir' && <Conferir />}

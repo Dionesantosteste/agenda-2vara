@@ -138,6 +138,28 @@ test('prateleiras: filtro P5, fileira destacada, Outra Secretaria no fim e caixa
   await expect(page.locator('#aq-cx-fora')).toContainText('81954');
 });
 
+test('prateleiras: a caixa procurada fica em destaque (vinda da caixa ou digitada), as outras apagadas', async ({ page }) => {
+  await abrir(page, '#cx-' + CX.c1320);
+  await page.click('#aq-ver-estante');
+  await expect(page).toHaveURL(new RegExp('#prateleiras/' + CX.c1320));
+  await expect(page.locator('#aq-estantes .aq-estante-cab h3')).toHaveText([/Prateleira 5/]);
+  await expect(page.locator('.aq-cxb.aq-achou')).toHaveText(['1320']);
+  await expect(page.locator('.aq-cxb.aq-achou')).toBeInViewport();
+  await expect(page.locator('#aq-estantes')).toHaveClass(/aq-com-alvo/);
+  await expect(page.locator('#aq-foco-aviso')).toContainText('Caixa 1320 em destaque · Prateleira 5, fileira B');
+  await page.screenshot({ path: process.env.PRINT_ARQ || 'test-results/arq-destaque.png' });
+  await page.click('#aq-foco-aviso button');
+  await expect(page.locator('.aq-cxb.aq-achou')).toHaveCount(0);
+  // digitando: o número exato acende só ele; o começo do número acende todas as que começam assim
+  await page.fill('#aq-fcx', '1320');
+  await expect(page.locator('.aq-cxb.aq-achou')).toHaveText(['1320']);
+  await page.fill('#aq-fcx', '132');
+  await expect(page.locator('.aq-cxb.aq-achou')).toHaveCount(3);
+  // abrir o endereço direto também destaca
+  await abrir(page, '#prateleiras/' + CX.c1321);
+  await expect(page.locator('.aq-cxb.aq-achou').first()).toHaveText('1321');
+});
+
 test('conferir prateleira por foto: fileira A é a de baixo, mostra o que muda e grava com histórico', async ({ page, banco }) => {
   // a IA lê de cima para baixo: 2 níveis -> o de cima é B, o de baixo é A
   await page.route('**/api/arquivo/ler-prateleira', r => r.fulfill({ json: { leitura: { etiqueta_estante: '24', observacao: '', niveis: [

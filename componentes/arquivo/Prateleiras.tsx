@@ -9,14 +9,30 @@ import { FotoPrateleira } from './FotoPrateleira';
 
 type Estante = { p: number; fileiras: [string, Caixa[]][]; total: number };
 
-export function Prateleiras(){
+export function Prateleiras({ foco = '' }: { foco?: string }){
   const { d, aviso } = useArq();
-  const [txt, setTxt] = useState('');
+  // veio de uma caixa (#prateleiras/<id>): abre só a prateleira dela, com a caixa em destaque
+  const cxFoco = foco ? d.caixasM.get(foco) : undefined;
+  const [txt, setTxt] = useState(() => cxFoco?.secretaria ? 'OS' : cxFoco?.locais[0] ? 'P' + cxFoco.locais[0][0] : '');
+  const [focoId, setFocoId] = useState(foco);
+  // abriu direto pelo endereço: as caixas chegam depois; aí filtra a prateleira dela
+  const aplicou = useRef(!!cxFoco);
+  useEffect(() => {
+    if (aplicou.current || !cxFoco) return;
+    aplicou.current = true;
+    if (cxFoco.secretaria) setTxt('OS'); else if (cxFoco.locais[0]) setTxt('P' + cxFoco.locais[0][0]);
+  }, [cxFoco]);
   const [arrastando, setArrastando] = useState(false);
   const [porFoto, setPorFoto] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
   const filtro = filtroPrateleira(txt);
   const alvoCx = filtro.tipo === 'caixa' ? filtro.alvo : '';
+  const bate = (c: Caixa, exato: boolean) => c.secretaria ? norm(c.nome).toUpperCase().includes(norm(alvoCx).toUpperCase())
+    : exato ? chaveCaixa(c.nome) === chaveCaixa(alvoCx) : chaveCaixa(c.nome).startsWith(chaveCaixa(alvoCx));
+  // se existe a caixa com o número exato, só ela fica em destaque (1320 não acende 13200, 1320-CRI…)
+  const temExata = !!alvoCx && d.caixas.some(c => !c.secretaria && bate(c, true));
+  const destacada = (c: Caixa) => (!!alvoCx && bate(c, temExata)) || (!alvoCx && c.id === focoId);
+  const comAlvo = !!alvoCx || !!(focoId && d.caixasM.get(focoId));
 
   // monta as estantes: prateleira -> fileira -> caixas (0 = sem prateleira anotada)
   const mapa = new Map<number, Map<string, Caixa[]>>();
@@ -37,6 +53,12 @@ export function Prateleiras(){
   const nSec = secs.reduce((n, c) => n + (d.porCaixa.get(c.id) || []).length, 0);
   const numeros = estantes.map(e => e.p).filter(Boolean);
 
+  // a caixa em destaque vai para o meio da tela
+  useEffect(() => {
+    if (!focoId) return;
+    const t = setTimeout(() => raiz.current?.querySelector('.aq-cxb.aq-achou')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60);
+    return () => clearTimeout(t);
+  }, [focoId, d.caixas.length]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (filtro.tipo === 'prateleira' && filtro.f){ const f = raiz.current?.querySelector('.aq-fileira.aq-foco'); f?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
     else if (alvoCx){ const a = raiz.current?.querySelector('.aq-cxb.aq-achou'); a?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
@@ -94,7 +116,7 @@ export function Prateleiras(){
   const abrirCaixa = (id: string) => { if (!arrastando) location.hash = 'cx-' + id; };
   const caixaBtn = (c: Caixa, extra = '') => {
     const n = (d.porCaixa.get(c.id) || []).length;
-    const achou = alvoCx && (c.secretaria ? norm(c.nome).toUpperCase().includes(norm(alvoCx).toUpperCase()) : chaveCaixa(c.nome).startsWith(chaveCaixa(alvoCx)));
+    const achou = destacada(c);
     return (
       <button key={c.id} type="button" className={'aq-cxb' + (achou ? ' aq-achou' : '') + (ehCriminal(c.nome) ? ' aq-cri' : '') + (c.locais.length > 1 ? ' aq-conf' : '') + (!n ? ' aq-vazia' : '') + extra}
         data-cx={c.id} title={(c.secretaria ? c.nome : 'Caixa ' + c.nome + (ehCriminal(c.nome) ? ' (criminal)' : '')) + ' · ' + n + ' processos'} aria-label={c.secretaria ? 'Caixa da secretaria ' + c.nome : 'Caixa ' + c.nome}
@@ -138,7 +160,7 @@ export function Prateleiras(){
         <div className="aq-fila">
           <button type="button" className={'aq-btn' + (porFoto ? ' aq-ligado' : '')} aria-pressed={porFoto} id="aq-porfoto" onClick={() => { setPorFoto(!porFoto); setArrastando(false); }}><Icone n="camera" t={16} />Conferir por foto</button>
           <button type="button" className={'aq-btn' + (arrastando ? ' aq-ligado' : '')} aria-pressed={arrastando} id="aq-arrastar" onClick={() => setArrastando(!arrastando)}><Icone n="caixa" t={16} />Arrastar caixas</button>
-          <label className="aq-busca-mini" htmlFor="aq-fcx"><Icone n="busca" t={16} /><input id="aq-fcx" placeholder="Caixa ou prateleira (P25)" aria-label="Achar caixa ou prateleira" value={txt} onChange={e => setTxt(e.target.value)} /></label>
+          <label className="aq-busca-mini" htmlFor="aq-fcx"><Icone n="busca" t={16} /><input id="aq-fcx" placeholder="Caixa ou prateleira (P25)" aria-label="Achar caixa ou prateleira" value={txt} onChange={e => { setTxt(e.target.value); setFocoId(''); }} /></label>
         </div>
       </div>
       {porFoto && <FotoPrateleira pInicial={filtro.tipo === 'prateleira' ? filtro.p : null} fechar={pf => { setPorFoto(false); if (pf) setTxt('P' + pf); }} />}
@@ -150,7 +172,8 @@ export function Prateleiras(){
         <button type="button" className="aq-os" aria-pressed={filtro.tipo === 'secretaria'} title="Outra Secretaria" onClick={() => setTxt(filtro.tipo === 'secretaria' ? '' : 'OS')}>OS</button>
       </div>
       {filtroAtivo && <div className="aq-filtro-ativo">{filtroAtivo}<button type="button" className="aq-btn aq-peq" onClick={() => setTxt('')}>Ver todas</button></div>}
-      <div ref={raiz} id="aq-estantes" className={'aq-estantes' + (umaSo ? ' aq-uma' : '') + (arrastando ? ' aq-organizando' : '')}>{corpo}</div>
+      {focoId && cxFoco && focoId === foco && <div className="aq-filtro-ativo aq-foco-aviso" id="aq-foco-aviso"><span>Caixa <b>{cxFoco.nome}</b> em destaque{cxFoco.locais[0] ? <> · Prateleira {cxFoco.locais[0][0]}, fileira {cxFoco.locais[0][1]}{cxFoco.locais[0][2] ? ', ' + cxFoco.locais[0][2] + 'ª da esquerda' : ''}</> : null}</span><button type="button" className="aq-btn aq-peq" onClick={() => setFocoId('')}>Tirar destaque</button></div>}
+      <div ref={raiz} id="aq-estantes" className={'aq-estantes' + (umaSo ? ' aq-uma' : '') + (comAlvo && !arrastando ? ' aq-com-alvo' : '') + (arrastando ? ' aq-organizando' : '')}>{corpo}</div>
     </section>
   );
 }
