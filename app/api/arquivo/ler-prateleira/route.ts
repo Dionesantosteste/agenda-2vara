@@ -1,9 +1,9 @@
-// Leitura da foto de uma prateleira (Arquivo > Prateleiras > Conferir por foto), com o Claude Sonnet 5.5.
+// Leitura da foto de uma prateleira (Arquivo > Prateleiras > Conferir por foto), com o GPT-6.2 Sol (OpenAI).
 // Devolve as caixas fileira por fileira, de CIMA para BAIXO como aparecem na foto; a tela converte
 // para as letras da vara (A = fileira de baixo). Mesmas regras da leitura da capa: só para quem está
-// logado, só com a chave ANTHROPIC_API_KEY na Vercel (sem ela responde 503), e a foto não fica guardada.
+// logado, só com a chave OPENAI_API_KEY na Vercel (sem ela responde 503), e a foto não fica guardada.
 // O navegador manda a foto inteira e, para as etiquetas pequenas, a metade de cima e a de baixo ampliadas.
-import Anthropic from '@anthropic-ai/sdk';
+import OpenAI from 'openai';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/supabase';
@@ -11,7 +11,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/supabase';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const MODELO = 'claude-sonnet-5-5';
+const MODELO = process.env.LEITURA_MODELO || 'gpt-6.2-sol';
 const TAMANHO_MAX = 4_300_000;           // total em base64 das fotos (a Vercel aceita até ~4,5 MB por pedido)
 const POR_HORA = 40;                     // leituras por pessoa por hora (proteção contra gasto sem querer)
 const tipos = ['image/jpeg', 'image/png', 'image/webp'] as const;
@@ -64,7 +64,7 @@ const ESQUEMA = {
 };
 
 // contagem simples por pessoa (vale para cada instância do servidor; o limite de gasto mensal
-// fica no painel da Anthropic)
+// fica no painel da OpenAI)
 const usos = new Map<string, number[]>();
 function passouDoLimite(id: string){
   const agora = Date.now(), l = (usos.get(id) || []).filter(t => agora - t < 3_600_000);
@@ -75,8 +75,8 @@ function passouDoLimite(id: string){
 const erro = (msg: string, status: number) => NextResponse.json({ erro: msg }, { status });
 
 export async function POST(req: Request){
-  const chave = process.env.ANTHROPIC_API_KEY;
-  if (!chave) return erro('A leitura por foto ainda não foi configurada (falta a chave da Anthropic na Vercel). Anote as caixas pela tela Conferir ou arrastando.', 503);
+  const chave = process.env.OPENAI_API_KEY;
+  if (!chave) return erro('A leitura por foto ainda não foi configurada (falta a chave da OpenAI na Vercel). Anote as caixas pela tela Conferir ou arrastando.', 503);
 
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!token) return erro('Entre no sistema para continuar.', 401);
@@ -92,30 +92,30 @@ export async function POST(req: Request){
   if (!imagens.length || imagens.length > 3 || total > TAMANHO_MAX || !imagens.every(x => typeof x === 'string' && x && /^[A-Za-z0-9+/=]+$/.test(x)))
     return erro('Foto inválida ou grande demais.', 400);
 
-  const client = new Anthropic({ apiKey: chave, maxRetries: 2, timeout: 55_000 });
+  const client = new OpenAI({ apiKey: chave, maxRetries: 2, timeout: 55_000 });
   try {
-    const r = await client.beta.messages.create({
+    const r = await client.responses.create({
       model: MODELO,
-      max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA } },
-      messages: [{ role: 'user', content: [
-        ...(imagens as string[]).map(data => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: tipo, data } })),
-        { type: 'text', text: PROMPT }
+      max_output_tokens: 16000,
+      store: false,
+      reasoning: { effort: 'medium' },
+      text: { format: { type: 'json_schema', name: 'leitura_prateleira', schema: ESQUEMA, strict: true } },
+      input: [{ role: 'user', content: [
+        ...(imagens as string[]).map(data => ({ type: 'input_image' as const, image_url: 'data:' + tipo + ';base64,' + data, detail: 'high' as const })),
+        { type: 'input_text', text: PROMPT }
       ] }]
     });
-    if (r.stop_reason === 'refusal') return erro('A IA não leu esta foto. Tire outra.', 422);
-    const texto = r.content.find(b => b.type === 'text');
-    if (!texto || texto.type !== 'text') return erro('Não consegui ler a foto. Tire outra, de frente e com a estante inteira.', 502);
+    const recusou = r.output.some(o => o.type === 'message' && o.content.some(c => c.type === 'refusal'));
+    if (recusou) return erro('A IA não leu esta foto. Tire outra.', 422);
+    if (!r.output_text) return erro('Não consegui ler a foto. Tire outra, de frente e com a estante inteira.', 502);
     let leitura: unknown;
-    try { leitura = JSON.parse(texto.text); } catch (e){ return erro('A leitura veio fora do formato. Toque em “Ler de novo”.', 502); }
+    try { leitura = JSON.parse(r.output_text); } catch (e){ return erro('A leitura veio fora do formato. Toque em “Ler de novo”.', 502); }
     return NextResponse.json({ leitura, modelo: r.model });
   } catch (e){
-    if (e instanceof Anthropic.RateLimitError) return erro('Muitas leituras ao mesmo tempo. Espere um pouco e tente de novo.', 429);
-    if (e instanceof Anthropic.AuthenticationError) return erro('A chave da Anthropic configurada na Vercel não foi aceita. Avise o administrador.', 503);
-    if (e instanceof Anthropic.BadRequestError) return erro('A foto não pôde ser lida. Tire outra, de frente e sem reflexo.', 400);
-    if (e instanceof Anthropic.APIError) return erro('O serviço de leitura está com problema agora (' + e.status + '). Tente mais tarde.', 502);
+    if (e instanceof OpenAI.RateLimitError) return erro('Muitas leituras ao mesmo tempo. Espere um pouco e tente de novo.', 429);
+    if (e instanceof OpenAI.AuthenticationError) return erro('A chave da OpenAI configurada na Vercel não foi aceita. Avise o administrador.', 503);
+    if (e instanceof OpenAI.BadRequestError) return erro('A foto não pôde ser lida. Tire outra, de frente e sem reflexo.', 400);
+    if (e instanceof OpenAI.APIError) return erro('O serviço de leitura está com problema agora (' + e.status + '). Tente mais tarde.', 502);
     return erro('Não consegui falar com o serviço de leitura. Tente de novo.', 502);
   }
 }

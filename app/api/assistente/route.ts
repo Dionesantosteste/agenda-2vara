@@ -1,9 +1,9 @@
-// Assistente do gestor: conversa com a IA (Claude, da Anthropic) sobre a rotina da secretaria.
+// Assistente do gestor: conversa com a IA (GPT, da OpenAI) sobre a rotina da secretaria.
 // - Só o gestor: precisa do login do site E da senha de 6 dígitos da Organização (conferida no banco).
 // - A IA consulta as rotinas de secretaria e os modelos de texto pelas ferramentas abaixo.
 // - Para salvar, a IA só PROPÕE (rotina ou modelo de texto); quem salva é o gestor, pelo botão na tela.
-// A chave ANTHROPIC_API_KEY fica só no servidor (variáveis de ambiente da Vercel; veja o LEIA-ME).
-import Anthropic from '@anthropic-ai/sdk';
+// A chave OPENAI_API_KEY fica só no servidor (variáveis de ambiente da Vercel; veja o LEIA-ME).
+import OpenAI from 'openai';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/supabase';
@@ -19,18 +19,16 @@ import { Calendario, configDasLinhas, configPadrao } from '@/lib/prazos/calendar
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
-// Modelo padrão: Claude Sonnet 5.5 (bom em redação jurídica, custo moderado).
-// Para gastar menos, defina ASSISTENTE_MODELO=claude-haiku-5-5 na Vercel.
-const MODELO = process.env.ASSISTENTE_MODELO || 'claude-sonnet-5-5';
-// Modelos que aceitam o "plano B" do servidor quando recusam um pedido por engano
-const COM_RESERVA = /^claude-(sonnet-5-5|opus-5|opus-5-5|fable-5)/;
+// Modelo padrão: GPT-6.2 Sol (bom em redação jurídica, custo moderado).
+// Para gastar menos, defina ASSISTENTE_MODELO=gpt-6-luna na Vercel.
+const MODELO = process.env.ASSISTENTE_MODELO || 'gpt-6.2-sol';
 const MAX_VOLTAS = 8;              // idas e vindas com ferramentas por pergunta
 const MAX_HISTORICO = 600_000;     // tamanho máximo da conversa guardada (caracteres)
 // Muda quando as instruções ou as ferramentas mudam: a conversa antiga (guardada na aba) recomeça,
 // porque a IA não aceita continuar uma conversa feita com outras instruções.
-const VERSAO = '2';
+const VERSAO = '3';
 
-// Fica sempre igual (sem data nem dados que mudam), para o cache da Anthropic funcionar
+// Fica sempre igual (sem data nem dados que mudam), para o cache automático da OpenAI funcionar
 const SISTEMA = `Você é o Assistente da secretaria da 2ª Vara, usado pelo gestor (chefe de secretaria).
 Responda sempre em português do Brasil, de forma direta e prática.
 
@@ -60,36 +58,41 @@ Cuidados:
 - Textos para o processo saem prontos para copiar, sem comentários no meio; observações vão depois do texto, separadas.
 - Seja breve nas explicações; use listas numeradas para passo a passo.`;
 
-const FERRAMENTAS: Anthropic.Beta.BetaTool[] = [
+const FERRAMENTAS: OpenAI.Responses.FunctionTool[] = [
   {
+    type: 'function',
     name: 'buscar_rotinas',
     description: 'Busca nas rotinas de secretaria cadastradas pela vara (passo a passo por assunto e fase do processo). Use palavras-chave, ex.: "INSS decisão implantação". Termo vazio lista as primeiras rotinas.',
     strict: true,
-    input_schema: { type: 'object', properties: { termo: { type: 'string', description: 'Palavras-chave da busca' } }, required: ['termo'], additionalProperties: false }
+    parameters: { type: 'object', properties: { termo: { type: 'string', description: 'Palavras-chave da busca' } }, required: ['termo'], additionalProperties: false }
   },
   {
+    type: 'function',
     name: 'buscar_modelos_texto',
     description: 'Busca na biblioteca de modelos de texto da vara (certidões, atos ordinatórios, ofícios...). Devolve id, nome, categoria e o começo do texto.',
     strict: true,
-    input_schema: { type: 'object', properties: { termo: { type: 'string', description: 'Palavras-chave da busca' } }, required: ['termo'], additionalProperties: false }
+    parameters: { type: 'object', properties: { termo: { type: 'string', description: 'Palavras-chave da busca' } }, required: ['termo'], additionalProperties: false }
   },
   {
+    type: 'function',
     name: 'ler_modelo_texto',
     description: 'Lê o texto completo de um modelo da biblioteca, pelo id devolvido em buscar_modelos_texto.',
     strict: true,
-    input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false }
+    parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false }
   },
   {
+    type: 'function',
     name: 'buscar_prazo_tabela',
     description: 'Busca na Tabela de prazos da vara (CPC, ECA...) o prazo de um ato: quantidade, unidade, artigo, de quando conta e o id para calcular_prazo. Ex.: "réplica", "apelação", "embargos de declaração".',
     strict: true,
-    input_schema: { type: 'object', properties: { termo: { type: 'string', description: 'Nome do ato ou palavras-chave' } }, required: ['termo'], additionalProperties: false }
+    parameters: { type: 'object', properties: { termo: { type: 'string', description: 'Nome do ato ou palavras-chave' } }, required: ['termo'], additionalProperties: false }
   },
   {
+    type: 'function',
     name: 'calcular_prazo',
     description: 'Calcula o vencimento de um prazo com o calendário da vara (feriados, suspensões e recesso), igual à seção Prazos. Informe ato_id (da Tabela de prazos) OU dias e unidade. Campos que não se aplicam: texto vazio ou 0.',
     strict: true,
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: {
         ato_id: { type: 'string', description: 'id do ato devolvido por buscar_prazo_tabela, ou vazio' },
@@ -105,10 +108,11 @@ const FERRAMENTAS: Anthropic.Beta.BetaTool[] = [
     }
   },
   {
+    type: 'function',
     name: 'propor_rotina',
     description: 'Mostra ao gestor uma rotina de secretaria pronta para ele conferir e salvar. Não salva sozinha.',
     strict: true,
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: {
         titulo: { type: 'string', description: 'Ex.: "Após a decisão que concede o benefício"' },
@@ -122,10 +126,11 @@ const FERRAMENTAS: Anthropic.Beta.BetaTool[] = [
     }
   },
   {
+    type: 'function',
     name: 'propor_modelo_texto',
     description: 'Mostra ao gestor um modelo de texto (certidão, ato, ofício...) para ele conferir e salvar na biblioteca. Não salva sozinho.',
     strict: true,
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: {
         nome: { type: 'string', description: 'Ex.: "Certidão de decurso de prazo"' },
@@ -183,13 +188,13 @@ function executar(nome: string, entrada: Record<string, unknown>, dados: Dados, 
 export async function POST(req: Request){
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!token) return resposta('Entre no sistema para continuar.', 401);
-  if (!process.env.ANTHROPIC_API_KEY) return resposta('O servidor ainda não tem a chave da IA (ANTHROPIC_API_KEY). Veja o LEIA-ME, passo "Assistente".', 500);
+  if (!process.env.OPENAI_API_KEY) return resposta('O servidor ainda não tem a chave da IA (OPENAI_API_KEY). Veja o LEIA-ME, passo "Assistente".', 500);
 
   const corpo = await req.json().catch(() => null) as { pin?: unknown; historico?: unknown; mensagem?: unknown; versao?: unknown } | null;
   const pin = typeof corpo?.pin === 'string' ? corpo.pin : '';
   const mensagem = typeof corpo?.mensagem === 'string' ? corpo.mensagem.trim().slice(0, 20000) : '';
   // conversa de outra versão das instruções recomeça (veja VERSAO)
-  const historico = Array.isArray(corpo?.historico) && corpo?.versao === VERSAO ? corpo.historico as Anthropic.Beta.BetaMessageParam[] : [];
+  const historico = Array.isArray(corpo?.historico) && corpo?.versao === VERSAO ? corpo.historico as OpenAI.Responses.ResponseInputItem[] : [];
   if (!mensagem) return resposta('Escreva a sua pergunta.', 400);
   if (JSON.stringify(historico).length > MAX_HISTORICO) return resposta('A conversa ficou muito longa. Clique em "Nova conversa" para continuar.', 413);
 
@@ -217,58 +222,60 @@ export async function POST(req: Request){
 
   // A data e a cidade vão na mensagem (não nas instruções), para não quebrar o cache
   const contexto = '[Hoje: ' + diaDaVara().split('-').reverse().join('/') + (dados.cidade ? '. Cidade dos documentos: ' + dados.cidade : '') + ']\n\n';
-  const mensagens: Anthropic.Beta.BetaMessageParam[] = [...historico, { role: 'user', content: contexto + mensagem }];
+  const mensagens: OpenAI.Responses.ResponseInputItem[] = [...historico, { role: 'user', content: contexto + mensagem }];
   const inicio = mensagens.length;
   const propostas: Proposta[] = [];
-  const cliente = new Anthropic();
-  const reserva = COM_RESERVA.test(MODELO);
+  const cliente = new OpenAI({ maxRetries: 2 });
+  let parou = false;
 
   try {
     for (let volta = 0; volta < MAX_VOLTAS; volta++){
-      const msg = await cliente.beta.messages.create({
+      // store: false = a OpenAI não guarda a conversa; o raciocínio volta cifrado para a próxima ida
+      const r = await cliente.responses.create({
         model: MODELO,
-        max_tokens: 16000,
-        system: SISTEMA,
+        instructions: SISTEMA,
         tools: FERRAMENTAS,
-        messages: mensagens,
-        cache_control: { type: 'ephemeral' },
-        output_config: { effort: 'medium' },
-        ...(reserva ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {})
+        input: mensagens,
+        max_output_tokens: 16000,
+        reasoning: { effort: 'medium' },
+        store: false,
+        include: ['reasoning.encrypted_content']
       });
-      mensagens.push({ role: 'assistant', content: msg.content });
 
-      if (msg.stop_reason === 'refusal'){
+      const recusou = r.output.some(o => o.type === 'message' && o.content.some(c => c.type === 'refusal'));
+      if (recusou){
         // a conversa recusada não é guardada: o gestor reformula e segue
         return NextResponse.json({ versao: VERSAO, historico, resposta: 'Não consegui atender a este pedido. Tente reformular, sem dados pessoais desnecessários.', propostas: [] });
       }
-      if (msg.stop_reason === 'pause_turn') continue;
-      if (msg.stop_reason !== 'tool_use') break;
+      mensagens.push(...(r.output as OpenAI.Responses.ResponseInputItem[]));
 
-      const resultados: Anthropic.Beta.BetaToolResultBlockParam[] = [];
-      for (const b of msg.content){
-        if (b.type !== 'tool_use') continue;
-        const saida = executar(b.name, (b.input || {}) as Record<string, unknown>, dados, propostas);
-        resultados.push({ type: 'tool_result', tool_use_id: b.id, content: saida.texto, ...(saida.erro ? { is_error: true } : {}) });
+      const chamadas = r.output.filter((o): o is OpenAI.Responses.ResponseFunctionToolCall => o.type === 'function_call');
+      if (!chamadas.length){ parou = false; break; }
+      for (const c of chamadas){
+        let entrada: Record<string, unknown> = {};
+        try { entrada = JSON.parse(c.arguments || '{}'); } catch { /* argumentos inválidos: a ferramenta avisa */ }
+        const saida = executar(c.name, entrada, dados, propostas);
+        mensagens.push({ type: 'function_call_output', call_id: c.call_id, output: saida.erro ? 'ERRO: ' + saida.texto : saida.texto });
       }
-      mensagens.push({ role: 'user', content: resultados });
+      parou = true;
     }
   } catch (e){
-    if (e instanceof Anthropic.AuthenticationError) return resposta('A chave da IA (ANTHROPIC_API_KEY) não foi aceita. Confira na Vercel.', 500);
-    if (e instanceof Anthropic.RateLimitError) return resposta('A IA está com muitos pedidos agora. Espere um minuto e tente de novo.', 429);
-    if (e instanceof Anthropic.BadRequestError) return resposta('A IA não aceitou a conversa (' + e.message + '). Clique em "Nova conversa" e tente de novo.', 400);
-    if (e instanceof Anthropic.APIError) return resposta('A IA não respondeu (erro ' + e.status + '). Tente de novo em instantes.', 502);
+    if (e instanceof OpenAI.AuthenticationError) return resposta('A chave da IA (OPENAI_API_KEY) não foi aceita. Confira na Vercel.', 500);
+    if (e instanceof OpenAI.RateLimitError) return resposta('A IA está com muitos pedidos agora (ou acabaram os créditos). Espere um minuto e tente de novo.', 429);
+    if (e instanceof OpenAI.BadRequestError) return resposta('A IA não aceitou a conversa (' + e.message + '). Clique em "Nova conversa" e tente de novo.', 400);
+    if (e instanceof OpenAI.APIError) return resposta('A IA não respondeu (erro ' + e.status + '). Tente de novo em instantes.', 502);
     return resposta('Não consegui falar com a IA. Confira a internet e tente de novo.', 502);
   }
 
   // Termina sempre com a resposta da IA; se parou no meio das ferramentas, avisa
-  const ultima = mensagens[mensagens.length - 1];
-  if (ultima.role === 'user'){
+  if (parou){
     mensagens.push({ role: 'assistant', content: 'Parei aqui para não demorar demais. Peça para eu continuar, se precisar.' });
   }
-  const texto = mensagens.slice(inicio)
-    .filter(m => m.role === 'assistant')
-    .flatMap(m => typeof m.content === 'string' ? [m.content] : m.content.flatMap(b => (b.type === 'text' && b.text.trim() ? [b.text.trim()] : [])))
-    .join('\n\n');
+  const texto = mensagens.slice(inicio).flatMap(m => {
+    if (!('role' in m) || m.role !== 'assistant') return [];
+    if (typeof m.content === 'string') return [m.content];
+    return m.content.flatMap(b => (b.type === 'output_text' && b.text.trim() ? [b.text.trim()] : []));
+  }).join('\n\n');
 
   return NextResponse.json({ versao: VERSAO, historico: mensagens, resposta: texto || 'Pronto.', propostas });
 }

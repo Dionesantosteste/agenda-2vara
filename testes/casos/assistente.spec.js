@@ -86,13 +86,13 @@ test('a resposta da IA vira modelo de texto na biblioteca da Organização', asy
 
 test('erro da IA aparece na conversa e devolve a pergunta; senha vencida volta para a tranca', async ({ page }) => {
   await iaFalsa(page, [
-    { status: 500, json: { erro: 'O servidor ainda não tem a chave da IA (ANTHROPIC_API_KEY).' } },
+    { status: 500, json: { erro: 'O servidor ainda não tem a chave da IA (OPENAI_API_KEY).' } },
     { status: 403, json: { erro: 'Senha incorreta.', senha: true } }
   ]);
   await entrar(page);
   await page.getByLabel('Sua pergunta ou pedido').fill('Oi');
   await page.getByRole('button', { name: 'Enviar' }).click();
-  await expect(page.locator('.ast-balao.erro')).toContainText('ANTHROPIC_API_KEY');
+  await expect(page.locator('.ast-balao.erro')).toContainText('OPENAI_API_KEY');
   await expect(page.getByLabel('Sua pergunta ou pedido')).toHaveValue('Oi');
   await page.getByRole('button', { name: 'Enviar' }).click();
   await expect(page.getByLabel('Senha de 6 dígitos')).toBeVisible();

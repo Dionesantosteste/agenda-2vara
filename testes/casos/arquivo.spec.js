@@ -114,7 +114,7 @@ test('cadastro: aviso vermelho de duplicado pede confirmação; caixa nova exige
 });
 
 test('cadastro por foto sem a chave configurada avisa e deixa preencher à mão', async ({ page }) => {
-  await page.route('**/api/arquivo/ler-capa', r => r.fulfill({ status: 503, json: { erro: 'A leitura por foto ainda não foi configurada (falta a chave da Anthropic na Vercel). Preencha os campos.' } }));
+  await page.route('**/api/arquivo/ler-capa', r => r.fulfill({ status: 503, json: { erro: 'A leitura por foto ainda não foi configurada (falta a chave da OpenAI na Vercel). Preencha os campos.' } }));
   await abrir(page, '#cadastrar');
   await page.setInputFiles('#aq-arqfoto', { name: 'capa.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
   await expect(page.locator('#aq-estado-ia')).toContainText('ainda não foi configurada');

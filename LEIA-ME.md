@@ -598,22 +598,22 @@ somem e a conversa é descartada. (O painel sozinho fica em `/assistente-painel`
 
 1. No SQL Editor do Supabase, rode o arquivo `sql/assistente.sql` (precisa do `sql/organizacao.sql` já instalado).
    Depois rode de novo o `sql/acesso.sql`, como nos outros arquivos.
-2. **Chave da IA:** é a mesma `ANTHROPIC_API_KEY` do Arquivo (leitura da capa por foto). Se ela já está na
+2. **Chave da IA:** é a mesma `OPENAI_API_KEY` do Arquivo (leitura da capa por foto). Se ela já está na
    Vercel, não precisa fazer nada: o Assistente usa a mesma chave e os mesmos créditos.
-   Se ainda não está, siga o passo **2.7 — Arquivo** (logo abaixo): console.anthropic.com → API Keys → Vercel → Redeploy.
+   Se ainda não está, siga o passo **2.7 — Arquivo** (logo abaixo): platform.openai.com → API keys → Vercel → Redeploy.
    O gasto das duas seções sai dos mesmos créditos; o relatório de uso do console mostra o total.
-3. (Opcional) `ASSISTENTE_MODELO` escolhe o modelo da IA. Sem ela, usa `claude-sonnet-5-5`.
+3. (Opcional) `ASSISTENTE_MODELO` escolhe o modelo da IA. Sem ela, usa `gpt-6.2-sol`.
 
 **Custo** (preço por milhão de "tokens"; 1 token ≈ 3/4 de palavra; um pedido típico de certidão, com as consultas
 às rotinas e aos modelos, usa uns 10 mil tokens de entrada e 1 a 2 mil de saída):
 
 | Modelo (`ASSISTENTE_MODELO`) | Entrada / saída (US$ por milhão) | Uso indicado |
 |---|---|---|
-| `claude-haiku-5-5` | 0,10 / 0,50 | O mais barato: cerca de US$ 0,002 por pedido. Bom para perguntas simples. |
-| `claude-sonnet-5-5` (padrão) | 2 / 10 | Melhor custo-benefício para redação jurídica: cerca de US$ 0,02 a 0,05 por pedido. |
-| `claude-opus-5-5` | 4 / 20 | Mais caprichado, o dobro do Sonnet. |
+| `gpt-6-luna` | 0,10 / 0,50 | O mais barato: cerca de US$ 0,002 por pedido. Bom para perguntas simples. |
+| `gpt-6.2-sol` (padrão) | 2 / 10 | Melhor custo-benefício para redação jurídica: cerca de US$ 0,02 a 0,05 por pedido. |
+| `gpt-6.3-astra` | 8 / 40 | O mais caprichado, quatro vezes o preço do Sol. |
 
-Dá para pôr um limite de gasto mensal no console da Anthropic (Settings → Limits).
+Dá para pôr um limite de gasto mensal no painel da OpenAI (Settings → Limits). Os preços mudam: confira em platform.openai.com/docs/pricing.
 
 **Privacidade (anonimização, Resolução CNJ 615/2025):** antes de a pergunta sair do navegador, CPF, CNPJ,
 nº de benefício do INSS, e-mail, telefone e CEP são trocados por marcadores (`[CPF-1]`, `[TELEFONE-1]`…). A IA
@@ -651,13 +651,13 @@ secretaria) vão para a caixa **Não informada** da estante "Outra Secretaria", 
 onde vieram; a amarela fica como "para desarquivar". Caixas sem prateleira, caixas anotadas em dois
 lugares, processos em mais de uma caixa e anotações estranhas aparecem na tela **Conferir**.
 
-**3. Leitura da capa por foto (opcional).** No cadastro, a foto da capa é lida pelo **Claude
-Sonnet 5.5** (código, número, classe, partes e ano). Sem a chave, o cadastro funciona digitando e a
+**3. Leitura da capa por foto (opcional).** No cadastro, a foto da capa é lida pelo **GPT-6.2 Sol**, da
+OpenAI (código, número, classe, partes e ano). Para trocar o modelo, defina `LEITURA_MODELO` na Vercel. Sem a chave, o cadastro funciona digitando e a
 tela avisa que a leitura não está configurada. Para ligar:
-1. Crie uma conta em [console.anthropic.com](https://console.anthropic.com), coloque créditos
+1. Crie uma conta em [platform.openai.com](https://platform.openai.com), coloque créditos
    pré-pagos (ex.: US$ 10) e, em **Limits**, defina um **limite de gasto mensal**.
 2. Em **API Keys**, crie uma chave.
-3. Na Vercel: **Settings → Environment Variables** → nome `ANTHROPIC_API_KEY`, valor = a chave →
+3. Na Vercel: **Settings → Environment Variables** → nome `OPENAI_API_KEY`, valor = a chave →
    salve e faça um **Redeploy**. A chave fica só no servidor (nunca vai para o navegador).
 
 Custo estimado: cerca de US$ 0,01 por foto. A foto é reduzida no celular antes de ir, é usada só
