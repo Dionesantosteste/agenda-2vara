@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protótipo: gato adulto de quatro patas</title>
+<style>
+  :root{ --olho:#2A1E14; --brilho:#FFFFFF; --coracao:#E5484D; --paper:#fff; --ink:#142033; --muted:#5B6878; --line:#D6DDE6; --bg:#F4F6F9;
+    --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:var(--font-ui); background:var(--bg); color:var(--ink); padding:24px; }
+  h1{ font-size:20px; margin:0 0 4px; }
+  p.sub{ margin:0 0 20px; color:var(--muted); font-size:14px; max-width:720px; }
+  .grade{ display:grid; grid-template-columns: 1fr 2fr; gap:16px; max-width:1000px; }
+  @media (max-width:760px){ .grade{ grid-template-columns:1fr; } }
+  .card{ background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .card h2{ font-size:14px; margin:0 0 2px; }
+  .card small{ color:var(--muted); font-size:12.5px; }
+  .palco{ position:relative; height:150px; margin-top:12px; border-radius:8px; background:linear-gradient(#fff 0 70%, #EEF2F7 70%); overflow:hidden; }
+  .chao{ position:absolute; left:0; right:0; top:70%; border-top:1px dashed var(--line); }
+  .botoes{ display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  button.b{ font:500 13px var(--font-ui); padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; }
+  button.b[aria-pressed="true"]{ background:var(--ink); color:#fff; border-color:var(--ink); }
+  .notas{ max-width:1000px; margin-top:16px; font-size:13.5px; color:var(--muted); line-height:1.5; }
+  .notas b{ color:var(--ink); }
+
+  /* cores do gato (iguais ao sistema) */
+  [data-tipo="gato"]{ --b-pelo:#F2A65A; --b-listra:#C9722E; --b-claro:#FFE9CC; --b-contorno:#5A3A1E; --b-escuro:#C9722E; --b-rosa:#F4A3A8; }
+  .bx .gp{ fill:var(--b-pelo); stroke:var(--b-contorno); stroke-width:1.3; stroke-linejoin:round; }
+  .bx .gc{ fill:var(--b-claro); }
+  .bx .gcl{ fill:var(--b-claro); stroke:var(--b-contorno); stroke-width:1.1; }
+  .bx .gl{ fill:none; stroke:var(--b-listra); stroke-width:1.8; stroke-linecap:round; }
+  .bx .gr{ fill:var(--b-rosa); }
+  .bx .go{ fill:var(--olho); }
+  .bx .gw{ fill:var(--brilho); }
+  .bx .gt{ fill:none; stroke:var(--olho); stroke-width:1.4; stroke-linecap:round; }
+  .bx .gb{ fill:none; stroke:var(--b-contorno); stroke-width:.7; stroke-linecap:round; opacity:.55; }
+  .bx .rc{ fill:none; stroke:var(--b-contorno); stroke-linecap:round; }
+  .bx .rp{ fill:none; stroke:var(--b-pelo); stroke-linecap:round; }
+  .bx .rf{ fill:none; stroke:var(--b-listra); stroke-linecap:round; }
+  .bx .rl{ fill:none; stroke:var(--b-listra); stroke-dasharray:2.4 3.6; }
+  .b-sono, .b-alegre, .b-zzz, .b-coracao, .b-feliz{ display:none; }
+  .dormindo .b-olhos{ display:none; }
+  .dormindo .b-sono, .dormindo .b-zzz{ display:inline; }
+  .feliz .b-alegre, .feliz .b-coracao, .feliz .b-feliz{ display:inline; }
+  .feliz .b-olhos{ display:none; }
+  .b-zzz text{ font:700 11px var(--font-ui); fill:var(--muted); animation:bZ 2.8s ease-out infinite; }
+  .b-zzz text + text{ animation-delay:1.4s; }
+  .b-coracao{ fill:var(--coracao); animation:bCoracao 1.5s ease-out infinite; }
+
+  /* animações que já existem no sistema */
+  .bx .b-olhos{ animation:bPisca 4.6s infinite; transform-box:fill-box; transform-origin:center; }
+  .bx .b-orelha{ animation:bOrelha 7.3s infinite; }
+  .bx .b-rabo{ animation:bRabo 2.6s ease-in-out infinite alternate; }
+  @keyframes bRabo{ from{ transform:rotate(-8deg); } to{ transform:rotate(14deg); } }
+  @keyframes bPisca{ 0%, 93%, 100%{ transform:scaleY(1); } 95.5%{ transform:scaleY(.1); } }
+  @keyframes bOrelha{ 0%, 88%, 100%{ transform:rotate(0); } 91%{ transform:rotate(-12deg); } 94%{ transform:rotate(3deg); } }
+  @keyframes bRespira{ 0%, 100%{ transform:scale(1); } 50%{ transform:scale(1.025, 1.04); } }
+  @keyframes bAnda{ 0%, 100%{ transform:translateY(0) rotate(-3deg); } 50%{ transform:translateY(-4px) rotate(3deg); } }
+  @keyframes bPulo{ 0%, 50%, 100%{ transform:translateY(0); } 25%{ transform:translateY(-7px); } 75%{ transform:translateY(-4px); } }
+  @keyframes bZ{ 0%{ opacity:0; transform:translate(0, 4px); } 30%{ opacity:1; } 100%{ opacity:0; transform:translate(7px, -8px); } }
+  @keyframes bCoracao{ 0%{ opacity:0; transform:translateY(4px) scale(.6); } 25%{ opacity:1; } 100%{ opacity:0; transform:translateY(-8px); } }
+
+  /* ---------- filhote (como está hoje) ---------- */
+  .filhote{ position:absolute; left:calc(50% - 26px); bottom:24px; width:52px; height:58.5px; transition:left 2.4s linear; }
+  .filhote svg{ width:100%; height:100%; overflow:visible; }
+  .filhote .b-corpo{ transform-origin:32px 56px; animation:bRespira 3.4s ease-in-out infinite; }
+  .filhote.andando svg{ animation:bAnda .34s ease-in-out infinite; }
+  .filhote.feliz svg{ animation:bPulo .8s ease-out infinite; }
+  .filhote.dormindo .b-cabeca{ transform:translateY(3.5px) rotate(-7deg); transform-origin:32px 32px; }
+
+  /* ---------- ADULTO: de perfil, quatro patas ---------- */
+  .adulto{ position:absolute; left:calc(50% - 60px); bottom:22px; width:120px; height:80px; transition:left 3.2s linear; }
+  .adulto svg{ width:100%; height:100%; overflow:visible; }
+  .adulto .vira{ transform-origin:48px 40px; transition:transform .25s; }
+  .adulto.esquerda .vira{ transform:scaleX(-1); }
+  .adulto .corpo{ transform-origin:48px 44px; animation:bRespira 3.6s ease-in-out infinite; }
+  .adulto .cabeca{ transform-origin:70px 34px; transition:transform .5s; }
+  .adulto .perna{ transition:transform .4s; }
+  .adulto .rabo-alto{ transform-origin:24px 34px; animation:raboGato 3.2s ease-in-out infinite; }
+  @keyframes raboGato{ 0%, 100%{ transform:rotate(0); } 40%{ transform:rotate(-10deg); } 55%{ transform:rotate(-6deg); } 70%{ transform:rotate(-12deg); } }
+
+  /* andando: patas alternadas em diagonal, como gato de verdade */
+  .adulto.andando .pa{ animation:passo .5s ease-in-out infinite; }
+  .adulto.andando .pb{ animation:passo .5s ease-in-out infinite reverse; }
+  .adulto.andando .corpo, .adulto.andando .cabeca{ animation:balanca .25s ease-in-out infinite alternate; }
+  .adulto.andando .rabo-alto{ animation:none; transform:rotate(-18deg); }
+  @keyframes passo{ 0%, 100%{ transform:rotate(24deg); } 50%{ transform:rotate(-24deg); } }
+  @keyframes balanca{ from{ transform:translateY(0); } to{ transform:translateY(-1.6px); } }
+
+  .adulto .tras{ transform-origin:34px 40px; transition:transform .4s; }
+  .adulto .frente{ transform-origin:63px 40px; transition:transform .4s; }
+  .adulto .coxa, .adulto .rabo-chao{ display:none; }
+
+  /* dormindo: deita "de pão de forma", patas recolhidas, rabo enrolado na frente */
+  .adulto.dormindo .perna{ display:none; }
+  .adulto.dormindo .corpo{ transform:translateY(13px); animation:none; }
+  .adulto.dormindo .cabeca{ transform:translate(-3px, 16px) rotate(8deg); }
+  .adulto.dormindo .rabo-alto{ display:none; }
+  .adulto.dormindo .rabo-chao{ display:inline; }
+  .adulto.dormindo .b-zzz{ transform:translate(0, 10px); }
+
+  /* espreguiçando: patas da frente esticadas, bumbum pra cima */
+  .adulto.espreguica .corpo{ animation:none; transform:rotate(14deg); transform-origin:36px 44px; }
+  .adulto.espreguica .frente{ transform:translate(2px, 8px) rotate(-62deg); }
+  .adulto.espreguica .cabeca{ transform:translate(3px, 11px) rotate(8deg); }
+  .adulto.espreguica .rabo-alto{ animation:none; transform:rotate(-24deg); }
+
+  /* feliz: rabo em pé tremendo (como gato quando gosta) e pulinho */
+  .adulto.feliz .rabo-alto{ animation:raboFeliz .18s linear infinite alternate; }
+  .adulto.feliz svg{ animation:bPulo .9s ease-out infinite; }
+  @keyframes raboFeliz{ from{ transform:rotate(-24deg); } to{ transform:rotate(-20deg); } }
+
+  /* sentado: postura clássica de gato, patas da frente retas, rabo em volta das patas */
+  .adulto.sentado .tras{ display:none; }
+  .adulto.sentado .coxa{ display:inline; }
+  .adulto.sentado .corpo{ animation:none; transform:rotate(-26deg) translateY(-2px); transform-origin:66px 42px; }
+  .adulto.sentado .cabeca{ transform:translate(-2px, -2px); }
+  .adulto.sentado .rabo-alto{ display:none; }
+  .adulto.sentado .rabo-chao{ display:inline; }
+
+  @media (prefers-reduced-motion: reduce){ *{ animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+  <h1>Protótipo: gatinho filhote e gato adulto</h1>
+  <p class="sub">À esquerda, o filhote como está hoje no quadro. À direita, a proposta de adulto: de perfil, andando de quatro patas e com jeitos de gato (sentar, espreguiçar, dormir enroladinho, rabo em pé quando está feliz). Use os botões para ver cada jeito.</p>
+
+  <div class="grade">
+    <div class="card">
+      <h2>Filhote (hoje)</h2>
+      <small>De frente, sentadinho, anda pulando</small>
+      <div class="palco" id="palcoF"><div class="chao"></div>
+        <div class="filhote bx" data-tipo="gato" id="filhote"></div>
+      </div>
+      <div class="botoes" data-alvo="filhote">
+        <button class="b" data-modo="" aria-pressed="true">Parado</button>
+        <button class="b" data-modo="andando">Andando</button>
+        <button class="b" data-modo="dormindo">Dormindo</button>
+        <button class="b" data-modo="feliz">Feliz</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Adulto (proposta)</h2>
+      <small>De perfil, quatro patas, jeito de gato</small>
+      <div class="palco" id="palcoA"><div class="chao"></div>
+        <div class="adulto bx" data-tipo="gato" id="adulto"></div>
+      </div>
+      <div class="botoes" data-alvo="adulto">
+        <button class="b" data-modo="" aria-pressed="true">Em pé</button>
+        <button class="b" data-modo="andando">Andando</button>
+        <button class="b" data-modo="sentado">Sentado</button>
+        <button class="b" data-modo="espreguica">Espreguiçando</button>
+        <button class="b" data-modo="dormindo">Dormindo</button>
+        <button class="b" data-modo="feliz">Feliz</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="notas">
+    <p><b>Andando:</b> as patas se mexem em diagonal (a da frente de um lado junto com a de trás do outro), do jeito que gato anda. Ele vai e volta pelo quadro e vira para o lado em que está indo.</p>
+    <p><b>O que é protótipo:</b> só o gato, solto nesta página. Ainda não mexi no sistema. Se gostar da ideia, ajusto os detalhes e levo para o quadro, e dá para fazer o mesmo com o cachorro, a raposa, a leoa e o dragão.</p>
+  </div>
+
+<script>
+  var CORACAO = '<path class="b-coracao" d="M52 15c-2.5-1.8-5-3.4-5-5.6 0-1.4 1.1-2.4 2.4-2.4.9 0 1.9.5 2.6 1.4.7-.9 1.7-1.4 2.6-1.4 1.3 0 2.4 1 2.4 2.4 0 2.2-2.5 3.8-5 5.6Z"/>';
+
+  // Cabeça do gato: a mesma do filhote (coordenadas 0-64)
+  function cabecaGato(){
+    var olhos = '<g class="b-olhos"><ellipse class="go" cx="25.5" cy="21.5" rx="2.2" ry="2.8"/><ellipse class="go" cx="38.5" cy="21.5" rx="2.2" ry="2.8"/>' +
+      '<circle class="gw" cx="26.3" cy="20.4" r=".8"/><circle class="gw" cx="39.3" cy="20.4" r=".8"/></g>' +
+      '<path class="b-sono gt" d="M23 22q2.5 2 5 0M36 22q2.5 2 5 0"/><path class="b-alegre gt" d="M23 23q2.5-3.2 5 0M36 23q2.5-3.2 5 0"/>' +
+      '<g class="b-feliz"><ellipse class="gr" cx="22.5" cy="26.5" rx="2.3" ry="1.3" opacity=".7"/><ellipse class="gr" cx="41.5" cy="26.5" rx="2.3" ry="1.3" opacity=".7"/></g>';
+    return '<g class="b-orelha" style="transform-origin:24px 18px"><path class="gp" d="M19 22L20 6L31 13Z"/><path class="gr" d="M21.5 18L22 10L27.5 13.5Z"/></g>' +
+      '<path class="gp" d="M45 22L44 6L33 13Z"/><path class="gr" d="M42.5 18L42 10L36.5 13.5Z"/>' +
+      '<ellipse class="gp" cx="32" cy="22" rx="16" ry="13"/>' +
+      '<path class="gl" d="M28.5 10.5l1 4M32 10v4.6M35.5 10.5l-1 4"/>' +
+      '<ellipse class="gc" cx="32" cy="27.5" rx="6.5" ry="4.5"/>' + olhos +
+      '<path class="gr" d="M30.4 25.4h3.2l-1.6 1.8Z"/><path class="gt" d="M32 27.2q-1.4 2-3.2.9M32 27.2q1.4 2 3.2.9"/>' +
+      '<path class="gb" d="M24 27l-8-1.5M24 29l-8 1M40 27l8-1.5M40 29l8 1"/>';
+  }
+
+  // Filhote: exatamente o desenho de hoje
+  function svgFilhote(){
+    return '<svg viewBox="0 0 64 72" aria-hidden="true">' +
+      '<g class="b-rabo" style="transform-origin:45px 50px"><path class="rc" stroke-width="7" d="M45 50C55 50 57 58 53 68"/><path class="rp" stroke-width="4.4" d="M45 50C55 50 57 58 53 68"/><path class="rl" stroke-width="4.4" d="M49 50.5C55 52 57 58 53 68"/></g>' +
+      '<g class="b-corpo"><path class="gp" d="M17 56C15 42 21 31 32 31S49 42 47 56Z"/><path class="gl" d="M18.5 44h5M18 49h5M45.5 44h-5M46 49h-5"/>' +
+      '<ellipse class="gc" cx="32" cy="47" rx="7.5" ry="8.5"/><ellipse class="gcl" cx="26" cy="55" rx="4.6" ry="2.8"/><ellipse class="gcl" cx="38" cy="55" rx="4.6" ry="2.8"/></g>' +
+      '<g class="b-cabeca">' + cabecaGato() + '</g>' +
+      '<g class="b-zzz"><text x="46" y="15">z</text><text x="51" y="10">Z</text></g>' + CORACAO + '</svg>';
+  }
+
+  // Uma perna: "longe" fica em tom de listra (dá profundidade), "perto" em tom de pelo
+  function perna(x, quadril, chao, longe, cls){
+    var cor = longe ? 'rf' : 'rp';
+    return '<g class="perna ' + cls + '" style="transform-origin:' + x + 'px ' + quadril + 'px">' +
+      '<path class="rc" stroke-width="7.4" d="M' + x + ' ' + quadril + 'V' + chao + '"/>' +
+      '<path class="' + cor + '" stroke-width="5" d="M' + x + ' ' + quadril + 'V' + chao + '"/>' +
+      '<ellipse class="gcl" cx="' + (x + 1.4) + '" cy="' + (chao + 1.2) + '" rx="4" ry="2.4"/></g>';
+  }
+
+  // Adulto: de perfil virado para a direita, viewBox 0 0 96 64
+  function svgAdulto(){
+    var rabo = '<g class="rabo-alto"><path class="rc" stroke-width="7.4" d="M26 34C14 34 8 24 12 10"/><path class="rp" stroke-width="4.8" d="M26 34C14 34 8 24 12 10"/>' +
+      '<path class="rl" stroke-width="4.8" d="M20 33C12 30 9 22 12 10"/></g>';
+    var raboEnr = '<g class="rabo-chao"><path class="rc" stroke-width="7.4" d="M28 54C18 54 18 60 30 60H62"/><path class="rp" stroke-width="4.8" d="M28 54C18 54 18 60 30 60H62"/><path class="rl" stroke-width="4.8" d="M24 56C20 59 24 60 30 60H62"/></g>';
+    // patas de longe (atrás do corpo)
+    var longe = '<g class="tras">' + perna(31, 40, 56, true, 'pb') + '</g><g class="frente">' + perna(61, 40, 56, true, 'pa') + '</g>';
+    // patas de perto (na frente do corpo)
+    var perto = '<g class="tras">' + perna(37, 40, 57, false, 'pa') + '</g><g class="frente">' + perna(66, 40, 57, false, 'pb') + '</g>';
+    var corpo = '<g class="corpo">' +
+      '<ellipse class="gp coxa" cx="33" cy="39" rx="10" ry="8"/>' +
+      '<ellipse class="gp" cx="48" cy="37" rx="25" ry="11"/>' +
+      '<ellipse class="gc" cx="52" cy="43" rx="14" ry="4.5"/>' +
+      '<path class="gl" d="M36 27q1.5 4 0 8M43 26.4q1.5 4.4 0 8.6M50 26.4q1.5 4.4 0 8.6M28 31q2 3 .5 6"/></g>';
+    // cabeça: a mesma do filhote, um pouco menor, na ponta da frente
+    var cabeca = '<g class="cabeca"><g transform="translate(51 4) scale(.74)">' + cabecaGato() + '</g></g>';
+    return '<svg viewBox="0 0 96 64" aria-hidden="true"><g class="vira">' +
+      rabo + longe + corpo + perto + raboEnr + cabeca +
+      '<g class="b-zzz"><text x="80" y="10">z</text><text x="86" y="4">Z</text></g>' +
+      '<g transform="translate(30 -6)">' + CORACAO + '</g></g></svg>';
+  }
+
+  var F = document.getElementById('filhote'), A = document.getElementById('adulto');
+  F.innerHTML = svgFilhote();
+  A.innerHTML = svgAdulto();
+
+  // Passeio: vai e volta pelo palco enquanto está "andando"
+  var passeio = { filhote:null, adulto:null };
+  function anda(el, nome){
+    var palco = el.parentElement, larg = el.offsetWidth, ida = true;
+    function passo(){
+      var x = ida ? palco.clientWidth - larg - 10 : 10;
+      el.classList.toggle('esquerda', !ida);
+      el.style.left = x + 'px';
+      ida = !ida;
+    }
+    passo();
+    passeio[nome] = setInterval(passo, nome === 'adulto' ? 3300 : 2500);
+  }
+  function para(el, nome){
+    clearInterval(passeio[nome]); passeio[nome] = null;
+    el.style.left = ''; el.classList.remove('esquerda');
+  }
+
+  document.querySelectorAll('.botoes').forEach(function(grupo){
+    var nome = grupo.getAttribute('data-alvo'), el = document.getElementById(nome);
+    grupo.addEventListener('click', function(ev){
+      var b = ev.target.closest('button'); if (!b) return;
+      grupo.querySelectorAll('button').forEach(function(x){ x.setAttribute('aria-pressed', x === b); });
+      var modo = b.getAttribute('data-modo');
+      ['andando','dormindo','feliz','sentado','espreguica'].forEach(function(c){ el.classList.remove(c); });
+      para(el, nome);
+      if (modo) el.classList.add(modo);
+      if (modo === 'andando') anda(el, nome);
+    });
+  });
+</script>
+</body>
+</html>
